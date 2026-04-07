@@ -1,0 +1,115 @@
+============================================================
+MANUFACTURING DATA CLEANING PIPELINE
+============================================================
+
+[LOAD] 106,575 rows × 16 columns
+       Memory: 53.9 MB
+
+[LOAD] Null counts per column:
+       event_id                    0  ( 0.0%)
+       timestamp                   0  ( 0.0%)
+       machine_id                  0  ( 0.0%)
+       batch_id                    0  ( 0.0%)
+       operator_id             1,613  ( 1.5%)
+       shift                   1,086  ( 1.0%)
+       product_type            1,578  ( 1.5%)
+       temperature_c           3,227  ( 3.0%)
+       pressure_bar            2,677  ( 2.5%)
+       vibration_mm_s          4,398  ( 4.1%)
+       humidity_pct            8,568  ( 8.0%)
+       cycle_time_s            2,134  ( 2.0%)
+       defect_flag                 0  ( 0.0%)
+       defect_type            98,660  (92.6%)
+       scrap_flag                  0  ( 0.0%)
+       maint_flag                  0  ( 0.0%)
+
+────────────────────────────────────────────────────────────
+[1] DUPLICATE REMOVAL
+    Exact duplicates removed:    1,575
+    event_id duplicates removed: 0
+    Rows remaining:              105,000
+
+────────────────────────────────────────────────────────────
+[2] TIMESTAMP PARSING
+    Unparseable timestamps (NaT): 12,608
+    Rows dropped (NaT):           12,608
+    Date range: 2023-07-01 00:00:21 → 2023-12-31 23:52:14
+    Shift recomputed from parsed hour (overrides raw column)
+    Time features extracted: date, hour, day_of_week, week, month
+
+────────────────────────────────────────────────────────────
+[3] CATEGORY STANDARDIZATION
+    Unmapped values (not in dict): 1,362
+    Placeholder rows to drop:      2,736
+    Rows removed:                  4,098
+    Rows remaining:                88,294
+    Final product_type counts:
+      Pro_V1               19,298
+      DT_TruSoft           17,842
+      TP5                  17,831
+      AVX                  16,710
+      Velocity             16,613
+
+    defect_type logic fixes:
+      flag=0 but had defect_type (cleared):  0
+      flag=1 but missing defect_type (filled): 0
+
+────────────────────────────────────────────────────────────
+[4] MISSING VALUE IMPUTATION
+    temperature_c          2,661 nulls → per-machine median
+    pressure_bar           2,222 nulls → per-machine median
+    vibration_mm_s         3,615 nulls → per-machine median
+    humidity_pct           7,076 nulls → per-machine median
+    cycle_time_s           1,766 nulls → per-machine median
+    operator_id            1,297 nulls → 'UNKNOWN_OP'
+
+────────────────────────────────────────────────────────────
+[5] OUTLIER DETECTION & WINSORIZATION (3×IQR per machine)
+    temperature_c          1,298 readings capped
+    pressure_bar           1,336 readings capped
+    vibration_mm_s         970 readings capped
+    humidity_pct           4 readings capped
+    cycle_time_s           1 readings capped
+
+    Total rows flagged is_outlier=1: 3,566
+    (4.0% of dataset)
+
+────────────────────────────────────────────────────────────
+[6] FEATURE ENGINEERING
+    Z-scores computed: temperature, vibration, pressure (per machine)
+    Rolling 1-hr defect rate computed (60-row window per machine)
+    Rolling 30-min temperature average computed
+    Batch-level stats merged (438 unique batches)
+    OEE quality proxy computed (1 − rolling defect rate)
+
+    Engineered columns added:
+      temperature_zscore
+      vibration_zscore
+      pressure_zscore
+      defect_rate_1h
+      temp_rolling_30m
+      batch_defect_pct
+      batch_scrap_pct
+      batch_size
+      batch_avg_temp
+      batch_avg_vib
+      oee_quality_proxy
+
+────────────────────────────────────────────────────────────
+[7] DATA TYPE OPTIMIZATION
+    Memory after optimization: 36.1 MB
+
+────────────────────────────────────────────────────────────
+[8] FINAL VALIDATION
+    No nulls in key columns. Pipeline complete.
+
+    Final shape:          88,294 rows × 34 columns
+    Rows removed total:   18,281 (17.2%)
+    Defect rate:          7.49%
+    Scrap rate:           2.59%
+    Outlier rate:         4.04%
+    Unique machines:      20
+    Unique operators:     36
+    Unique batches:       438
+
+    Saved → /Users/architkiran/Desktop/PersonalProjects/manufacturing-analytics/data/manufacturing_clean.csv
